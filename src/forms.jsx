@@ -278,16 +278,20 @@ export function Settings() {
 
   const importList = async (items, label) => {
     const have = new Set(recipes.map((r) => r.title.toLowerCase().trim()));
-    const fresh = [];
+    const fresh = [], photos = [];
     for (const raw of items) {
       const r = normalizeImported(raw);
-      if (!r || have.has(r.title.toLowerCase())) continue;
+      if (!r) continue;
+      // Already there: leave the recipe alone, only fill in a photo when it has none
+      const old = r.photo_url && recipes.find((x) => x.title.toLowerCase().trim() === r.title.toLowerCase());
+      if (old && !old.photo && !old.photo_url && !photos.some((p) => p.id === old.id)) photos.push({ id: old.id, photo_url: r.photo_url, updated_at: Date.now() });
+      if (have.has(r.title.toLowerCase())) continue;
       have.add(r.title.toLowerCase());
       const created = raw.created_at ? new Date(raw.created_at).getTime() || Date.now() : Date.now();
       fresh.push({ id: newId(), ...r, photo: raw.photo || '', created_at: created, updated_at: Date.now() });
     }
-    if (fresh.length) await db.bulkSet('recipes', fresh);
-    setResult({ ok: true, text: `${label}: ${fresh.length} added, ${items.length - fresh.length} skipped (already there or empty).` });
+    if (fresh.length || photos.length) await db.bulkSet('recipes', [...fresh, ...photos]);
+    setResult({ ok: true, text: `${label}: ${fresh.length} added, ${photos.length} photos filled in, ${items.length - fresh.length - photos.length} skipped (already there or empty).` });
   };
 
   const importJson = async (e) => {
